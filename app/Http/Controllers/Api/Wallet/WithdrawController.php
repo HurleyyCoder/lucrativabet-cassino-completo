@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Api\Wallet;
 
 use App\Http\Controllers\Controller;
 use App\Models\PixWithdrawal;
+use App\Models\Wallet;
+use App\Models\Transaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class WithdrawController extends Controller
 {
@@ -28,18 +31,49 @@ class WithdrawController extends Controller
 
         $amount = (float) $request->input('amount');
         $pixKey = $request->input('pix_key');
+        // Using DB transaction to ensure wallet and transaction consistency
+        $result = DB::transaction(function () use ($user, $amount, $pixKey) {
+            // Get or create wallet
+            $wallet = Wallet::firstOrCreate(['user_id' => $user->id], ['balance' => 0]);
 
-        // NOTE: This implementation does NOT deduct balance. Integrate with Wallet/Transaction system.
-        $withdrawal = PixWithdrawal::create([
-            'user_id' => $user->id,
-            'amount' => $amount,
-            'status' => 'pending',
-            'pix_key' => $pixKey,
-            'metadata' => json_encode(['requested_at' => now()->toDateTimeString()]),
-        ]);
+            if (bccomp($wallet->balance, $amount, 2) < 0) {
+                return ['error' => 'Insufficient balance'];
+            }
 
-        Log::info('Pix withdrawal requested', ['user' => $user->id, 'withdrawal_id' => $withdrawal->id, 'amount' => $amount]);
+            // Deduct balance
+            $newBalance = bcsub($wallet->balance, $amount, 2);
+            $wallet->balance = $newBalance;
+            $wallet->save();
 
-        return response()->json(['withdrawal_id' => $withdrawal->id, 'status' => $withdrawal->status]);
+            // Create transaction record
+            $transaction = Transaction::create([
+                'user_id' => $user->id,
+                'wallet_id' => $wallet->id,
+                'type' => 'withdrawal',
+                'amount' => -1 * $amount,
+                'balance_after' => $newBalance,
+                'metadata' => json_encode(['pix_key' => $pixKey, 'requested_at' => now()->toDateTimeString()]),
+            ]);
+
+            // Create withdrawal record
+            $withdrawal = PixWithdrawal::create([
+                'user_id' => $user->id,
+                'amount' => $amount,
+                'status' => 'pending',
+                'pix_key' => $pixKey,
+                'txid' => null,
+                'metadata' => json_encode(['transaction_id' => $transaction->id]),
+            ]);
+
+            return ['withdrawal' => $withdrawal, 'transaction' => $transaction];
+        });
+
+        if (isset($result['error'])) {
+            return response()->json(['message' => $result['error']], 400);
+        }
+
+        Log::info('Pix withdrawal requested', ['user' => $user->id, 'withdrawal_id' => $result['withdrawal']->id, 'amount' => $amount]);
+
+        return response()->json(['withdrawal_id' => $result['withdrawal']->id, 'status' => $result['withdrawal']->status]);
     }
 }
