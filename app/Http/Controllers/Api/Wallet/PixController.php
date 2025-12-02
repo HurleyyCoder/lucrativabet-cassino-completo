@@ -63,7 +63,6 @@ class PixController extends Controller
 
         $handled = $this->pixService->handleWebhook($payload);
 
-        // In a real implementation you would find PixPayment by txid and update status
         return response()->json(['handled' => $handled]);
     }
 }
