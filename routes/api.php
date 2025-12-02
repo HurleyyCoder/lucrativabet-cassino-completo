@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/wallet/pix/create', [App\Http\Controllers\Api\Wallet\PixController::class, 'create']);
+    Route::post('/wallet/withdraw/pix', [App\Http\Controllers\Api\Wallet\WithdrawController::class, 'request']);
 });
 
 // Webhook endpoint (no auth)
