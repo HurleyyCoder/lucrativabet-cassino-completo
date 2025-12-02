@@ -9,25 +9,18 @@ class Transaction extends Model
 {
     use HasFactory;
 
-    /**
-     * The database table used by the model.
-     *
-     * @var string
-     */
-    protected $table = 'transactions';
-
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array
-     */
     protected $fillable = [
-        'payment_id',
-        'user_id',
-        'payment_method',
-        'price',
-        'currency',
-        'status',
-        'idUnico'
+        'user_id', 'wallet_id', 'type', 'amount', 'balance_after', 'metadata',
     ];
+
+    protected $casts = [
+        'amount' => 'decimal:2',
+        'balance_after' => 'decimal:2',
+        'metadata' => 'array',
+    ];
+
+    public function wallet()
+    {
+        return $this->belongsTo(Wallet::class);
+    }
 }
